@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Board, Keys } from './Board'
+import { Board, Keys, TestBoard } from './Board'
+import { Camera } from './Camera'
 import { type Dart, label, points } from './geometry'
 import { addDart, average, type Config, next, replaceDart, replay, type State, undo, type Visit } from './game'
 
@@ -32,11 +33,33 @@ function resultText(s: State): string {
   return ''
 }
 
+/** Hält den Bildschirm an, solange aktiv. Safari gibt die Sperre beim Wechseln der App frei. */
+function useWakeLock(active: boolean) {
+  useEffect(() => {
+    if (!active) return
+    let lock: WakeLockSentinel | undefined, done = false
+    const get = async () => {
+      if (document.hidden) return
+      try {
+        const l = await navigator.wakeLock.request('screen')
+        if (done) l.release(); else lock = l
+      } catch { /* nicht unterstützt oder Stromsparmodus */ }
+    }
+    get()
+    document.addEventListener('visibilitychange', get)
+    return () => { done = true; document.removeEventListener('visibilitychange', get); lock?.release() }
+  }, [active])
+}
+
 export function App() {
   const [s, setS] = useState(load)
+  const [view, setView] = useState<'main' | 'camera' | 'test'>('main')
+  useWakeLock(s.playing || view !== 'main')
   const patch = (p: Partial<Saved>) => setS(o => ({ ...o, ...p }))
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* nur Komfort */ } }, [s])
-  return s.playing ? <Match s={s} patch={patch} /> : <Setup s={s} patch={patch} />
+  if (view === 'camera') return <Camera onClose={() => setView('main')} />
+  if (view === 'test') return <TestBoard onClose={() => setView('main')} />
+  return s.playing ? <Match s={s} patch={patch} /> : <Setup s={s} patch={patch} open={setView} />
 }
 
 type Props = { s: Saved; patch: (p: Partial<Saved>) => void }
@@ -56,7 +79,7 @@ function Choice<T extends string | number | boolean>({ title, value, options, on
 
 const counts = [1, 2, 3, 4, 5].map(n => [n, String(n)] as [number, string])
 
-function Setup({ s, patch }: Props) {
+function Setup({ s, patch, open }: Props & { open: (v: 'camera' | 'test') => void }) {
   const c = s.config
   const set = (p: Partial<Config>) => patch({ config: { ...c, ...p } })
   return (
@@ -87,6 +110,13 @@ function Setup({ s, patch }: Props) {
       <Choice title="Legs für einen Satz" value={c.legs} options={counts} onChange={legs => set({ legs })} />
       <Choice title="Sätze zum Sieg" value={c.sets} options={counts} onChange={sets => set({ sets })} />
       <button className="go">Match starten</button>
+      <fieldset>
+        <legend>Kamera (Vorschau, erkennt noch keine Würfe)</legend>
+        <div className="seg">
+          <button type="button" onClick={() => open('camera')}>Kamera einrichten</button>
+          <button type="button" onClick={() => open('test')}>Testscheibe zeigen</button>
+        </div>
+      </fieldset>
     </form>
   )
 }

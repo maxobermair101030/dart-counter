@@ -98,3 +98,13 @@ export function Keys({ disabled, onDart }: { disabled: boolean; onDart: (d: Dart
     </div>
   )
 }
+
+/** Scheibe zum Abfilmen: auf einem zweiten Gerät öffnen und die Kamera darauf richten. */
+export function TestBoard({ onClose }: { onClose: () => void }) {
+  return (
+    <main className="testboard">
+      <svg viewBox="-205 -205 410 410" role="img" aria-label="Testscheibe"><Face /></svg>
+      <button onClick={onClose}>Schließen</button>
+    </main>
+  )
+}
